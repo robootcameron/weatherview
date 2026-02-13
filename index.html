@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fixed Weather App</title>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #000 center/cover no-repeat fixed;
+            transition: background-image 0.8s ease-in-out;
+            color: white;
+            overflow: hidden;
+        }
+        .overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.45); z-index: 1; }
+        .dashboard {
+            position: relative; z-index: 2; width: 90%; max-width: 380px;
+            background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 35px;
+            padding: 2rem; text-align: center;
+        }
+        #time { font-size: 3rem; font-weight: 800; margin: 0; }
+        .main-temp { font-size: 6.5rem; font-weight: 900; line-height: 1; margin: 1rem 0; }
+        .condition { font-size: 1.6rem; font-weight: 600; margin-bottom: 2rem; color: #38bdf8; text-transform: uppercase; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .stat { background: rgba(0,0,0,0.3); padding: 12px; border-radius: 18px; border: 1px solid rgba(255,255,255,0.05); }
+        .label { font-size: 0.7rem; color: #aaa; text-transform: uppercase; display: block; margin-bottom: 4px; }
+        .val { font-size: 1.1rem; font-weight: 600; }
+        button { margin-top: 1.5rem; background: white; color: black; border: none; padding: 12px 40px; border-radius: 50px; font-weight: 700; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div class="overlay"></div>
+    <div class="dashboard">
+        <div id="time">00:00 AM</div>
+        <div id="date">--</div>
+        <div class="main-temp"><span id="temp">--</span><span style="font-size: 2rem; opacity: 0.5;">°F</span></div>
+        <div id="desc" class="condition">SYNCING...</div>
+        <div class="grid">
+            <div class="stat"><span class="label">Humidity</span><span class="val" id="hum">--</span></div>
+            <div class="stat"><span class="label">Wind</span><span class="val" id="wind">--</span></div>
+            <div class="stat"><span class="label">UV Index</span><span class="val" id="uv">--</span></div>
+            <div class="stat"><span class="label">Visibility</span><span class="val" id="vis">--</span></div>
+        </div>
+        <button onclick="updateWeather()">REFRESH</button>
+    </div>
+
+    <script>
+        // Mapped strictly based on the actual image content
+        const images = {
+            night_rain: "https://image2url.com/r2/default/images/1770946337535-4168173d-81f2-4bab-9343-89b8bdd60748.png",
+            night_clear: "https://image2url.com/r2/default/images/1770946357518-c9352ae8-53b3-48d0-8ed1-45edb35a3f40.png",
+            night_snow: "https://image2url.com/r2/default/images/1770946371505-c4782aa1-58fe-487f-ad87-dc4380ae2632.png",
+            day_snow: "https://image2url.com/r2/default/images/1770946394833-56338ed2-fe39-4b5d-a1ba-5a10e301b96b.png",
+            day_clear: "https://image2url.com/r2/default/images/1770946406153-8aef4bbc-0206-4aef-a4b7-2ebf8a1d2ffb.png",
+            day_rain: "https://image2url.com/r2/default/images/1770946421300-84b0e6e2-ac1d-47d5-bf76-10a138e185e4.png"
+        };
+
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('time').innerText = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+            document.getElementById('date').innerText = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        async function updateWeather() {
+            navigator.geolocation.getCurrentPosition(async (pos) => {
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${pos.coords.latitude}&longitude=${pos.coords.longitude}&current=temperature_2m,relative_humidity_2m,is_day,weather_code,wind_speed_10m,uv_index,visibility&temperature_unit=fahrenheit&wind_speed_unit=mph`;
+                const res = await fetch(url);
+                const data = await res.json();
+                const c = data.current;
+
+                document.getElementById('temp').innerText = Math.round(c.temperature_2m);
+                document.getElementById('hum').innerText = c.relative_humidity_2m + "%";
+                document.getElementById('wind').innerText = Math.round(c.wind_speed_10m) + " mph";
+                document.getElementById('uv').innerText = c.uv_index;
+                document.getElementById('vis').innerText = (c.visibility / 5280).toFixed(1) + " mi";
+
+                setVisuals(c.weather_code, c.is_day);
+            });
+        }
+
+        function setVisuals(code, isDay) {
+            let img = "";
+            let text = "";
+            const isNight = (isDay === 0);
+
+            if (!isNight) {
+                if (code <= 3) { img = images.day_clear; text = "Clear Day"; }
+                else if (code >= 71 && code <= 77) { img = images.day_snow; text = "Snowy Day"; }
+                else { img = images.day_rain; text = "Rainy Day"; }
+            } else {
+                if (code <= 3) { img = images.night_clear; text = "Clear Night"; }
+                else if (code >= 71) { img = images.night_snow; text = "Snowy Night"; }
+                else { img = images.night_rain; text = "Rainy Night"; }
+            }
+
+            document.body.style.backgroundImage = `url('${img}')`;
+            document.getElementById('desc').innerText = text;
+        }
+
+        updateWeather();
+    </script>
+</body>
+</html>
